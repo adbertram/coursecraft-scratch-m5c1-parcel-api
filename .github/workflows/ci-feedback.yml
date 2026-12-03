@@ -1,0 +1,59 @@
+name: CI Feedback
+
+on:
+  workflow_run:
+    workflows: ["CI"]
+    types: [completed]
+
+permissions:
+  actions: read
+  contents: read
+  pull-requests: write
+  id-token: write
+
+
+jobs:
+  diagnose:
+    if: >-
+      github.event.workflow_run.conclusion == 'failure' &&
+      github.event.workflow_run.pull_requests[0] &&
+      github.event.workflow_run.head_repository.id == github.event.repository.id
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          ref: ${{ github.event.workflow_run.head_branch }}
+
+      - name: Get failed logs
+        id: logs
+        env:
+          RUN_ID: ${{ github.event.workflow_run.id }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          echo 'errors<<EOF' >> "$GITHUB_OUTPUT"
+          gh run view "$RUN_ID" --log-failed | tail -n 150 >> "$GITHUB_OUTPUT"
+          echo 'EOF' >> "$GITHUB_OUTPUT"
+
+      - name: Diagnose the failure
+        id: diagnose
+        uses: anthropics/claude-code-action@v1
+        with:
+          anthropic_api_key: ${{ secrets.ANTHROPIC_API_KEY }}
+          prompt: |
+            CI failed on pull request #${{ github.event.workflow_run.pull_requests[0].number }}.
+            Run: ${{ github.event.workflow_run.html_url }}
+            Failed step logs:
+            ${{ steps.logs.outputs.errors }}
+            Name each failing check and explain what broke it.
+          claude_args: |
+            --max-turns 5
+            --tools Read,Grep,Glob
+            --json-schema '{"type":"object","properties":{"diagnosis":{"type":"string"}}}'
+
+      - name: Comment on the pull request
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR: ${{ github.event.workflow_run.pull_requests[0].number }}
+          RESULT: ${{ steps.diagnose.outputs.structured_output }}
+        run: gh pr comment "$PR" --body "$(jq -r .diagnosis <<< "$RESULT")"
+
