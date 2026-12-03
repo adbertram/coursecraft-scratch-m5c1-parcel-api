@@ -38,6 +38,7 @@ jobs:
         uses: anthropics/claude-code-action@v1
         with:
           anthropic_api_key: ${{ secrets.ANTHROPIC_API_KEY }}
+          show_full_output: true
           prompt: |
             CI failed on pull request #${{ github.event.workflow_run.pull_requests[0].number }}.
             Run: ${{ github.event.workflow_run.html_url }}
