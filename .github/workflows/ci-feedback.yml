@@ -46,7 +46,7 @@ jobs:
             ${{ steps.logs.outputs.errors }}
             Name each failing check and explain what broke it.
           claude_args: |
-            --max-turns 5
+            --max-turns 10
             --tools Read,Grep,Glob
             --json-schema '{"type":"object","properties":{"diagnosis":{"type":"string"}}}'
 
